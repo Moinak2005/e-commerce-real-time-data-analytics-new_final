@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Real-Time E-Commerce Analytics (Option C)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- Chart.js from CDN with local fallback support -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Top Navigation Bar -->
+    <header class="top-nav">
+      <div class="brand">
+        <div class="brand-icon">⚡</div>
+        <div class="brand-text">
+          <h1>PULSESTREAM <span>ANALYTICS</span></h1>
+          <p class="subtitle">Pure-Python Real-Time Stream Engine (Option C)</p>
+        </div>
+      </div>
+
+      <div class="nav-controls">
+        <div class="pipeline-badge">
+          <span class="badge-tag">ENGINE</span>
+          <span class="badge-value">FastAPI + In-Memory Queue</span>
+        </div>
+        <div class="connection-pill" id="connectionPill">
+          <span class="status-dot"></span>
+          <span class="status-label" id="statusLabel">CONNECTING...</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- KPI Metric Cards Grid -->
+    <section class="kpi-grid">
+      <div class="kpi-card gmv-card">
+        <div class="kpi-header">
+          <span class="kpi-title">Gross Revenue (GMV)</span>
+          <span class="kpi-icon">💰</span>
+        </div>
+        <div class="kpi-value" id="kpiRevenue">$0.00</div>
+        <div class="kpi-subtext">
+          <span class="highlight" id="kpiRollingRevenue">$0.00</span> rolling in last 60s
+        </div>
+        <div class="card-glow glow-emerald"></div>
+      </div>
+
+      <div class="kpi-card eps-card">
+        <div class="kpi-header">
+          <span class="kpi-title">Live Velocity</span>
+          <span class="kpi-icon">⚡</span>
+        </div>
+        <div class="kpi-value"><span id="kpiEps">0.0</span> <span class="unit">EPS</span></div>
+        <div class="kpi-subtext">Events per second (60s sliding window)</div>
+        <div class="card-glow glow-indigo"></div>
+      </div>
+
+      <div class="kpi-card events-card">
+        <div class="kpi-header">
+          <span class="kpi-title">Total Processed Events</span>
+          <span class="kpi-icon">📈</span>
+        </div>
+        <div class="kpi-value" id="kpiTotalEvents">0</div>
+        <div class="kpi-subtext">Zero packet loss | Native memory pipeline</div>
+        <div class="card-glow glow-cyan"></div>
+      </div>
+
+      <div class="kpi-card cr-card">
+        <div class="kpi-header">
+          <span class="kpi-title">Conversion Rate</span>
+          <span class="kpi-icon">🎯</span>
+        </div>
+        <div class="kpi-value" id="kpiConversionRate">0.00%</div>
+        <div class="kpi-subtext">
+          <span id="kpiPurchases">0</span> orders / <span id="kpiViews">0</span> views
+        </div>
+        <div class="card-glow glow-amber"></div>
+      </div>
+    </section>
+
+    <!-- Main Visualizations Section -->
+    <main class="dashboard-main">
+      <!-- Left Column: Real-time Charts -->
+      <div class="main-left">
+        <!-- Velocity Chart -->
+        <div class="panel chart-panel">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h3>Real-Time Event Ingestion Velocity</h3>
+              <p>Rolling 60-second throughput recorded per second</p>
+            </div>
+            <div class="chart-tag">LIVE FEED</div>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="velocityChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Funnel and Distribution Row -->
+        <div class="panel-row">
+          <!-- Conversion Funnel -->
+          <div class="panel funnel-panel">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <h3>Conversion Funnel</h3>
+                <p>Browsing to Checkout drop-off</p>
+              </div>
+            </div>
+            <div class="funnel-container">
+              <div class="funnel-stage">
+                <div class="stage-info">
+                  <span class="stage-name">1. Product Views</span>
+                  <span class="stage-count" id="funnelViewsCount">0</span>
+                </div>
+                <div class="progress-bar-bg">
+                  <div class="progress-bar-fill fill-views" id="funnelViewsBar" style="width: 100%"></div>
+                </div>
+              </div>
+
+              <div class="funnel-stage">
+                <div class="stage-info">
+                  <span class="stage-name">2. Added to Cart</span>
+                  <span class="stage-count" id="funnelCartCount">0</span>
+                </div>
+                <div class="progress-bar-bg">
+                  <div class="progress-bar-fill fill-cart" id="funnelCartBar" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <div class="funnel-stage">
+                <div class="stage-info">
+                  <span class="stage-name">3. Completed Purchases</span>
+                  <span class="stage-count" id="funnelPurchasesCount">0</span>
+                </div>
+                <div class="progress-bar-bg">
+                  <div class="progress-bar-fill fill-purchases" id="funnelPurchasesBar" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Category Doughnut -->
+          <div class="panel donut-panel">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <h3>Category Share</h3>
+                <p>Event distribution across catalogues</p>
+              </div>
+            </div>
+            <div class="donut-wrapper">
+              <canvas id="categoryChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Live Instant Purchase Ticker -->
+      <aside class="main-right">
+        <div class="panel ticker-panel">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h3>Live Purchase Stream</h3>
+              <p>Instant orders pushed on checkout</p>
+            </div>
+            <span class="pulse-indicator"></span>
+          </div>
+
+          <div class="ticker-list" id="tickerList">
+            <div class="ticker-empty" id="tickerEmpty">
+              <div class="empty-spinner"></div>
+              <p>Waiting for simulated orders from generator...</p>
+            </div>
+          </div>
+
+          <!-- Bottom Device Breakdown -->
+          <div class="device-breakdown">
+            <div class="device-label">Device Traffic:</div>
+            <div class="device-stats" id="deviceStats">
+              <span class="device-badge">Desktop: 0%</span>
+              <span class="device-badge">Mobile: 0%</span>
+              <span class="device-badge">Tablet: 0%</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <div>Architecture: <strong>Option C (Zero Docker, Pure Python asyncio.Queue)</strong></div>
+      <div>Designed for Windows Native Performance & College Project Demonstration</div>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
+

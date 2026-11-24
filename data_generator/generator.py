@@ -1,0 +1,161 @@
+"""Synthetic E-Commerce Event Generator.
+
+Simulates realistic user browsing, cart additions, and purchase events
+and streams them over HTTP to the ingestion API.
+"""
+
+import argparse
+import asyncio
+import random
+import sys
+import uuid
+from datetime import datetime, timezone
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+import httpx
+from faker import Faker
+
+try:
+    from data_generator.config import (
+        CATEGORIES_CATALOGUE,
+        CITIES,
+        DEFAULT_API_ENDPOINT,
+        DEVICES,
+        EVENT_WEIGHTS,
+    )
+except ImportError:
+    from config import (  # type: ignore
+        CATEGORIES_CATALOGUE,
+        CITIES,
+        DEFAULT_API_ENDPOINT,
+        DEVICES,
+        EVENT_WEIGHTS,
+    )
+
+fake = Faker()
+
+# Pre-generate a pool of 200 consistent users and stable product IDs per item
+USER_POOL = [f"usr_{fake.unique.random_number(digits=5)}" for _ in range(200)]
+FLATTENED_PRODUCTS = []
+
+prod_idx = 100
+for cat, items in CATEGORIES_CATALOGUE.items():
+    for item in items:
+        prod_idx += 1
+        FLATTENED_PRODUCTS.append({
+            "product_id": f"prod_{prod_idx}",
+            "product_name": item["name"],
+            "category": cat,
+            "min_price": item["price_range"][0],
+            "max_price": item["price_range"][1],
+        })
+
+EVENT_TYPES = list(EVENT_WEIGHTS.keys())
+EVENT_PROBS = list(EVENT_WEIGHTS.values())
+
+DEVICE_NAMES = [d[0] for d in DEVICES]
+DEVICE_PROBS = [d[1] for d in DEVICES]
+
+
+def generate_event() -> dict:
+    product = random.choice(FLATTENED_PRODUCTS)
+    event_type = random.choices(EVENT_TYPES, weights=EVENT_PROBS, k=1)[0]
+    device = random.choices(DEVICE_NAMES, weights=DEVICE_PROBS, k=1)[0]
+    location = random.choice(CITIES)
+    user_id = random.choice(USER_POOL)
+
+    price = round(random.uniform(product["min_price"], product["max_price"]), 2)
+    quantity = 1 if event_type != "purchase" else random.choices([1, 2, 3], weights=[0.8, 0.15, 0.05], k=1)[0]
+
+    return {
+        "event_id": str(uuid.uuid4()),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "event_type": event_type,
+        "user_id": user_id,
+        "product_id": product["product_id"],
+        "product_name": product["product_name"],
+        "category": product["category"],
+        "price": price,
+        "quantity": quantity,
+        "device": device,
+        "location": location,
+    }
+
+
+async def run_generator(endpoint: str, rate: float, duration: float | None = None):
+    print("=" * 60)
+    print("🚀 E-Commerce Real-Time Event Generator (Option C)")
+    print(f"📡 Target Endpoint: {endpoint}")
+    print(f"⚡ Target Rate:     {rate} events/sec")
+    if duration:
+        print(f"⏱️  Duration:        {duration} seconds")
+    else:
+        print("⏱️  Duration:        Continuous (Press Ctrl+C to stop)")
+    print("=" * 60)
+
+    delay = 1.0 / max(rate, 1.0)
+    events_sent = 0
+    errors_count = 0
+    start_time = asyncio.get_event_loop().time()
+
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        try:
+            while True:
+                now = asyncio.get_event_loop().time()
+                if duration and (now - start_time) >= duration:
+                    break
+
+                event = generate_event()
+                try:
+                    resp = await client.post(endpoint, json=event)
+                    if resp.status_code in (200, 201, 202):
+                        events_sent += 1
+                        if event["event_type"] == "purchase":
+                            total = round(event["price"] * event["quantity"], 2)
+                            print(f"[PURCHASE] {event['product_name'][:28]:<28} | ${total:>7.2f} | {event['location']['city']}")
+                        elif events_sent % 25 == 0:
+                            print(f"[STREAMING] {events_sent} events emitted ({event['event_type']} - {event['category']})")
+                    else:
+                        errors_count += 1
+                        if errors_count <= 5:
+                            print(f"[WARN] HTTP {resp.status_code}: {resp.text[:80]}")
+                except httpx.RequestError as exc:
+                    errors_count += 1
+                    if errors_count == 1:
+                        print(f"[WAITING] Cannot connect to {endpoint}. Is FastAPI backend running? ({exc.__class__.__name__})")
+                    elif errors_count % 30 == 0:
+                        print(f"[RETRYING] Waiting for backend at {endpoint}...")
+
+                await asyncio.sleep(delay)
+
+        except (asyncio.CancelledError, KeyboardInterrupt):
+            pass
+        finally:
+            elapsed = max(asyncio.get_event_loop().time() - start_time, 0.001)
+            print("\n" + "=" * 60)
+            print(f"⏹️  Generator stopped.")
+            print(f"📊 Total Events Emitted: {events_sent}")
+            print(f"⚡ Average Speed:       {round(events_sent / elapsed, 1)} events/sec")
+            print("=" * 60)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Generate live e-commerce simulated events.")
+    parser.add_argument("--rate", type=float, default=10.0, help="Events per second (default: 10)")
+    parser.add_argument("--endpoint", type=str, default=DEFAULT_API_ENDPOINT, help=f"Target endpoint (default: {DEFAULT_API_ENDPOINT})")
+    parser.add_argument("--duration", type=float, default=None, help="Duration in seconds (default: infinite)")
+
+    args = parser.parse_args()
+    try:
+        asyncio.run(run_generator(args.endpoint, args.rate, args.duration))
+    except KeyboardInterrupt:
+        print("\nExiting gracefully...")
+
+
+if __name__ == "__main__":
+    main()
