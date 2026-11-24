@@ -259,8 +259,3 @@ To stop either the backend or data generator, click in its terminal and press:
 ```text
 Ctrl + C
 ```
-
----
-
-## 📄 License
-This project is open-source and available under the [MIT License](LICENSE).
