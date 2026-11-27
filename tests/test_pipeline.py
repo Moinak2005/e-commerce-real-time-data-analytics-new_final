@@ -27,7 +27,7 @@ def test_aggregator_pipeline():
     snap = agg.get_snapshot()
     print("[SUCCESS] Pipeline Verification Passed:")
     print(f"   - Total Events Processed: {snap.total_events_lifetime}")
-    print(f"   - Lifetime Gross Revenue: ${snap.total_revenue_lifetime}")
+    print(f"   - Lifetime Gross Revenue: ₹{snap.total_revenue_lifetime}")
     print(f"   - Conversion Rate:        {snap.conversion_rate_percent}%")
     print(f"   - Active Categories:      {len(snap.category_counts)}")
     print(f"   - Recent Purchases Logged: {len(snap.recent_purchases)}")

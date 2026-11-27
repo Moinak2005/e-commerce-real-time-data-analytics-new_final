@@ -117,7 +117,7 @@ async def run_generator(endpoint: str, rate: float, duration: float | None = Non
                         events_sent += 1
                         if event["event_type"] == "purchase":
                             total = round(event["price"] * event["quantity"], 2)
-                            print(f"[PURCHASE] {event['product_name'][:28]:<28} | ${total:>7.2f} | {event['location']['city']}")
+                            print(f"[PURCHASE] {event['product_name'][:28]:<28} | ₹{total:>9.2f} | {event['location']['city']}")
                         elif events_sent % 25 == 0:
                             print(f"[STREAMING] {events_sent} events emitted ({event['event_type']} - {event['category']})")
                     else:

@@ -14,13 +14,13 @@ const seenPurchaseIds = new Set();
 let lastChartUpdateTime = 0;
 
 // Currency & number formatters
-const currencyFormatter = new Intl.NumberFormat('en-US', {
+const currencyFormatter = new Intl.NumberFormat('en-IN', {
   style: 'currency',
-  currency: 'USD',
-  minimumFractionDigits: 2,
+  currency: 'INR',
+  maximumFractionDigits: 2,
 });
 
-const numberFormatter = new Intl.NumberFormat('en-US');
+const numberFormatter = new Intl.NumberFormat('en-IN');
 
 // DOM Elements
 const connectionPill = document.getElementById('connectionPill');

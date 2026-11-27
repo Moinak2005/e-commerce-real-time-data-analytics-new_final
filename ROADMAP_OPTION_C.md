@@ -70,7 +70,7 @@ flowchart TD
   "product_id": "prod_882",
   "product_name": "Mechanical Gaming Keyboard",
   "category": "Electronics",
-  "price": 89.99,
+  "price": 2499.00,
   "quantity": 1,
   "device": "desktop | mobile | tablet",
   "location": {
