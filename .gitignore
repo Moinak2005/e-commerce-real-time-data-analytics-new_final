@@ -74,3 +74,9 @@ logs/
 *.sqlite
 *.sqlite3
 *.db
+
+# ------------------------------------------------------------
+# Docs folder – keep only Project_Innovation.md
+# ------------------------------------------------------------
+/docs/*
+!docs/Project_Innovation.md
