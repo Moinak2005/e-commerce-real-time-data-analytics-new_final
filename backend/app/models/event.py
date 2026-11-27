@@ -1,26 +1,36 @@
 """Pydantic schemas for event validation and analytics snapshots."""
 
-from typing import Dict, List, Literal, Optional
-from pydantic import BaseModel, Field
+from datetime import datetime
+from typing import Dict, List, Literal
+from pydantic import BaseModel, Field, field_validator
 
 
 class Location(BaseModel):
-    city: str
-    country: str
+    city: str = Field(min_length=1, max_length=100)
+    country: str = Field(min_length=1, max_length=100)
 
 
 class EventPayload(BaseModel):
-    event_id: str
-    timestamp: str
+    event_id: str = Field(min_length=1, max_length=64)
+    timestamp: str = Field(min_length=1, max_length=64)
     event_type: Literal["view", "add_to_cart", "purchase"]
-    user_id: str
-    product_id: str
-    product_name: str
-    category: str
-    price: float = Field(ge=0.0)
-    quantity: int = Field(default=1, ge=1)
+    user_id: str = Field(min_length=1, max_length=64)
+    product_id: str = Field(min_length=1, max_length=64)
+    product_name: str = Field(min_length=1, max_length=150)
+    category: str = Field(min_length=1, max_length=60)
+    price: float = Field(ge=0.0, le=10000000.0)
+    quantity: int = Field(default=1, ge=1, le=1000)
     device: Literal["desktop", "mobile", "tablet"]
     location: Location
+
+    @field_validator("timestamp")
+    @classmethod
+    def validate_iso_timestamp(cls, value: str) -> str:
+        try:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("Invalid ISO-8601 timestamp format.") from exc
+        return value
 
 
 class IngestResponse(BaseModel):
@@ -64,4 +74,3 @@ class MetricsSnapshot(BaseModel):
 
     # Recent Live Ticker Items
     recent_purchases: List[TickerItem]
-

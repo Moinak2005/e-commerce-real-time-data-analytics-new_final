@@ -11,7 +11,7 @@ event_queue: asyncio.Queue[EventPayload] = asyncio.Queue(maxsize=settings.queue_
 
 
 async def push_event(event: EventPayload) -> None:
-    """Non-blocking put if space allows, or wait if full."""
+    """Add an event, waiting if the queue is full."""
     try:
         event_queue.put_nowait(event)
     except asyncio.QueueFull:
@@ -19,6 +19,10 @@ async def push_event(event: EventPayload) -> None:
 
 
 async def get_next_event() -> EventPayload:
-    """Consume the next event from the queue."""
+    """Retrieve the next event from the queue."""
     return await event_queue.get()
 
+
+def mark_event_done() -> None:
+    """Mark a retrieved event as processed."""
+    event_queue.task_done()

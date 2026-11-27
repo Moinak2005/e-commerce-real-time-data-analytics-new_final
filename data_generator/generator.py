@@ -98,7 +98,7 @@ async def run_generator(endpoint: str, rate: float, duration: float | None = Non
         print("⏱️  Duration:        Continuous (Press Ctrl+C to stop)")
     print("=" * 60)
 
-    delay = 1.0 / max(rate, 1.0)
+    delay = 1.0 / rate
     events_sent = 0
     errors_count = 0
     start_time = asyncio.get_event_loop().time()
@@ -144,9 +144,16 @@ async def run_generator(endpoint: str, rate: float, duration: float | None = Non
             print("=" * 60)
 
 
+def positive_rate(value: str) -> float:
+    rate = float(value)
+    if rate <= 0:
+        raise argparse.ArgumentTypeError("Rate must be greater than zero.")
+    return rate
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate live e-commerce simulated events.")
-    parser.add_argument("--rate", type=float, default=10.0, help="Events per second (default: 10)")
+    parser.add_argument("--rate", type=positive_rate, default=10.0, help="Target events per second (default: 10)")
     parser.add_argument("--endpoint", type=str, default=DEFAULT_API_ENDPOINT, help=f"Target endpoint (default: {DEFAULT_API_ENDPOINT})")
     parser.add_argument("--duration", type=float, default=None, help="Duration in seconds (default: infinite)")
 

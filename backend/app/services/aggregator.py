@@ -7,7 +7,7 @@ and high-frequency ticker feeds completely in-memory using pure Python.
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 import time
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 
 from backend.app.core.config import settings
 from backend.app.models.event import EventPayload, MetricsSnapshot, TickerItem
@@ -16,13 +16,15 @@ from backend.app.models.event import EventPayload, MetricsSnapshot, TickerItem
 class LiveAnalyticsAggregator:
     def __init__(self, window_seconds: int = 60):
         self.window_seconds = window_seconds
+        self._started_at = time.monotonic()
 
         # Sliding window buffer: deque of (monotonic_timestamp, EventPayload)
         self._sliding_window: deque[Tuple[float, EventPayload]] = deque()
 
-        # Lifetime counters
+        # Lifetime and incremental rolling counters
         self.total_events_lifetime: int = 0
         self.total_revenue_lifetime: float = 0.0
+        self.rolling_revenue: float = 0.0
         self.views_count: int = 0
         self.cart_additions_count: int = 0
         self.purchases_count: int = 0
@@ -54,6 +56,7 @@ class LiveAnalyticsAggregator:
             self.purchases_count += 1
             amount = round(event.price * event.quantity, 2)
             self.total_revenue_lifetime = round(self.total_revenue_lifetime + amount, 2)
+            self.rolling_revenue += amount
             self.category_revenue[event.category] = round(self.category_revenue[event.category] + amount, 2)
 
             ticker_item = TickerItem(
@@ -70,29 +73,31 @@ class LiveAnalyticsAggregator:
             self.recent_purchases.appendleft(ticker_item)
 
         self._prune_expired(now_mono)
-        snapshot = self._build_snapshot()
+        snapshot = self._build_snapshot(now_mono)
         return snapshot, is_purchase
 
     def _prune_expired(self, now_mono: float) -> None:
-        """Evicts events that fell outside the sliding window."""
+        """Remove expired events from the sliding window and adjust rolling revenue."""
         cutoff = now_mono - self.window_seconds
         while self._sliding_window and self._sliding_window[0][0] < cutoff:
-            self._sliding_window.popleft()
+            _, expired_event = self._sliding_window.popleft()
+            if expired_event.event_type == "purchase":
+                expired_amount = round(expired_event.price * expired_event.quantity, 2)
+                self.rolling_revenue = max(0.0, self.rolling_revenue - expired_amount)
 
-    def _build_snapshot(self) -> MetricsSnapshot:
+    def _build_snapshot(self, now_mono: float | None = None) -> MetricsSnapshot:
         """Constructs the metrics snapshot from in-memory state."""
+        if now_mono is None:
+            now_mono = time.monotonic()
+
         rolling_events_count = len(self._sliding_window)
-        eps = round(rolling_events_count / float(self.window_seconds), 2)
+        elapsed = now_mono - self._started_at
+        effective_window = min(float(self.window_seconds), max(elapsed, 1.0))
+        eps = round(rolling_events_count / effective_window, 2)
 
-        # Rolling 60s revenue
-        rolling_revenue = 0.0
-        for _, ev in self._sliding_window:
-            if ev.event_type == "purchase":
-                rolling_revenue += ev.price * ev.quantity
-
-        conversion_rate = 0.0
+        purchase_to_view_ratio = 0.0
         if self.views_count > 0:
-            conversion_rate = round((self.purchases_count / self.views_count) * 100.0, 2)
+            purchase_to_view_ratio = round((self.purchases_count / self.views_count) * 100.0, 2)
 
         return MetricsSnapshot(
             timestamp=datetime.now(timezone.utc).isoformat(),
@@ -100,11 +105,11 @@ class LiveAnalyticsAggregator:
             total_events_lifetime=self.total_events_lifetime,
             events_per_second=eps,
             total_revenue_lifetime=round(self.total_revenue_lifetime, 2),
-            rolling_revenue_60s=round(rolling_revenue, 2),
+            rolling_revenue_60s=round(self.rolling_revenue, 2),
             views_count=self.views_count,
             cart_additions_count=self.cart_additions_count,
             purchases_count=self.purchases_count,
-            conversion_rate_percent=conversion_rate,
+            conversion_rate_percent=purchase_to_view_ratio,
             category_counts=dict(self.category_counts),
             category_revenue={k: round(v, 2) for k, v in self.category_revenue.items()},
             device_counts=dict(self.device_counts),
@@ -114,7 +119,7 @@ class LiveAnalyticsAggregator:
     def get_snapshot(self) -> MetricsSnapshot:
         now_mono = time.monotonic()
         self._prune_expired(now_mono)
-        return self._build_snapshot()
+        return self._build_snapshot(now_mono)
 
 
 # Singleton aggregator instance

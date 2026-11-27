@@ -137,19 +137,23 @@ function initCharts() {
  * Handle incoming snapshot over WebSocket
  */
 function handleMetricsUpdate(data) {
-  // 1. KPI Cards
-  if (kpiRevenue) kpiRevenue.textContent = currencyFormatter.format(data.total_revenue_lifetime || 0);
-  if (kpiRollingRevenue) kpiRollingRevenue.textContent = currencyFormatter.format(data.rolling_revenue_60s || 0);
-  if (kpiEps) kpiEps.textContent = (data.events_per_second || 0).toFixed(1);
-  if (kpiTotalEvents) kpiTotalEvents.textContent = numberFormatter.format(data.total_events_lifetime || 0);
-  if (kpiConversionRate) kpiConversionRate.textContent = `${(data.conversion_rate_percent || 0).toFixed(2)}%`;
-  if (kpiPurchases) kpiPurchases.textContent = numberFormatter.format(data.purchases_count || 0);
-  if (kpiViews) kpiViews.textContent = numberFormatter.format(data.views_count || 0);
+  if (!data || typeof data !== 'object' || data.type === 'pong') {
+    return;
+  }
 
-  // 2. Funnel Stages
-  const views = data.views_count || 0;
-  const carts = data.cart_additions_count || 0;
-  const purchases = data.purchases_count || 0;
+  // 1. KPI Cards
+  if (kpiRevenue) kpiRevenue.textContent = currencyFormatter.format(Number(data.total_revenue_lifetime) || 0);
+  if (kpiRollingRevenue) kpiRollingRevenue.textContent = currencyFormatter.format(Number(data.rolling_revenue_60s) || 0);
+  if (kpiEps) kpiEps.textContent = (Number(data.events_per_second) || 0).toFixed(1);
+  if (kpiTotalEvents) kpiTotalEvents.textContent = numberFormatter.format(Number(data.total_events_lifetime) || 0);
+  if (kpiConversionRate) kpiConversionRate.textContent = `${(Number(data.conversion_rate_percent) || 0).toFixed(2)}%`;
+  if (kpiPurchases) kpiPurchases.textContent = numberFormatter.format(Number(data.purchases_count) || 0);
+  if (kpiViews) kpiViews.textContent = numberFormatter.format(Number(data.views_count) || 0);
+
+  // 2. Event Distribution Stages
+  const views = Number(data.views_count) || 0;
+  const carts = Number(data.cart_additions_count) || 0;
+  const purchases = Number(data.purchases_count) || 0;
 
   if (funnelViewsCount) funnelViewsCount.textContent = numberFormatter.format(views);
   if (funnelCartCount) funnelCartCount.textContent = numberFormatter.format(carts);
@@ -166,16 +170,16 @@ function handleMetricsUpdate(data) {
   if (velocityChart && (data.trigger === 'periodic_refresh' || now - lastChartUpdateTime >= 900)) {
     lastChartUpdateTime = now;
     const dataArr = velocityChart.data.datasets[0].data;
-    dataArr.push(data.events_per_second || 0);
+    dataArr.push(Number(data.events_per_second) || 0);
     if (dataArr.length > MAX_CHART_POINTS) {
       dataArr.shift();
     }
     velocityChart.update('none');
 
     // 4. Category Chart update
-    if (categoryChart && data.category_counts) {
+    if (categoryChart && data.category_counts && typeof data.category_counts === 'object') {
       const labels = Object.keys(data.category_counts);
-      const values = Object.values(data.category_counts);
+      const values = Object.values(data.category_counts).map((v) => Number(v) || 0);
       if (labels.length > 0) {
         categoryChart.data.labels = labels;
         categoryChart.data.datasets[0].data = values;
@@ -184,26 +188,33 @@ function handleMetricsUpdate(data) {
     }
   }
 
-  // 5. Device distribution breakdown
-  if (deviceStats && data.device_counts) {
-    const totalDevices = Object.values(data.device_counts).reduce((a, b) => a + b, 0) || 1;
-    const desktop = Math.round(((data.device_counts.desktop || 0) / totalDevices) * 100);
-    const mobile = Math.round(((data.device_counts.mobile || 0) / totalDevices) * 100);
-    const tablet = Math.round(((data.device_counts.tablet || 0) / totalDevices) * 100);
+  // 5. Device distribution breakdown (safe DOM creation)
+  if (deviceStats && data.device_counts && typeof data.device_counts === 'object') {
+    const totalDevices = Object.values(data.device_counts).reduce((a, b) => a + (Number(b) || 0), 0) || 1;
+    const desktop = Math.round(((Number(data.device_counts.desktop) || 0) / totalDevices) * 100);
+    const mobile = Math.round(((Number(data.device_counts.mobile) || 0) / totalDevices) * 100);
+    const tablet = Math.round(((Number(data.device_counts.tablet) || 0) / totalDevices) * 100);
 
-    deviceStats.innerHTML = `
-      <span class="device-badge">Desktop: ${desktop}%</span>
-      <span class="device-badge">Mobile: ${mobile}%</span>
-      <span class="device-badge">Tablet: ${tablet}%</span>
-    `;
+    const badges = [
+      `Desktop: ${desktop}%`,
+      `Mobile: ${mobile}%`,
+      `Tablet: ${tablet}%`,
+    ].map((text) => {
+      const span = document.createElement('span');
+      span.className = 'device-badge';
+      span.textContent = text;
+      return span;
+    });
+
+    deviceStats.replaceChildren(...badges);
   }
 
-  // 6. Ticker items (rendered safely without infinite loops)
-  if (data.recent_purchases && data.recent_purchases.length > 0) {
+  // 6. Ticker items (safe textContent rendering without infinite loops)
+  if (Array.isArray(data.recent_purchases) && data.recent_purchases.length > 0) {
     if (tickerEmpty) tickerEmpty.style.display = 'none';
 
     data.recent_purchases.forEach((item) => {
-      if (!seenPurchaseIds.has(item.event_id)) {
+      if (item && item.event_id && !seenPurchaseIds.has(item.event_id)) {
         seenPurchaseIds.add(item.event_id);
         if (seenPurchaseIds.size > 200) {
           const oldest = seenPurchaseIds.values().next().value;
@@ -216,28 +227,47 @@ function handleMetricsUpdate(data) {
 }
 
 /**
- * Render individual purchase card in ticker feed (Safe DOM operations)
+ * Render individual purchase card in ticker feed safely using textContent
  */
 function renderTickerItem(item) {
   if (!tickerList) return;
 
   const card = document.createElement('div');
   card.className = 'ticker-item';
-  card.id = `ticker-${item.event_id}`;
+  card.id = `ticker-${String(item.event_id)}`;
 
-  const timeStr = new Date(item.timestamp).toLocaleTimeString();
+  const details = document.createElement('div');
 
-  card.innerHTML = `
-    <div>
-      <div class="ticker-product" title="${item.product_name}">${item.product_name}</div>
-      <div class="ticker-meta">${item.city}, ${item.country} • ${item.device} • ${timeStr}</div>
-    </div>
-    <div class="ticker-price">${currencyFormatter.format(item.amount)}</div>
-  `;
+  const product = document.createElement('div');
+  product.className = 'ticker-product';
+  product.textContent = item.product_name || 'Unknown product';
+  product.title = item.product_name || '';
+
+  const meta = document.createElement('div');
+  meta.className = 'ticker-meta';
+
+  const parsedDate = item.timestamp ? new Date(item.timestamp) : null;
+  const timeStr = parsedDate && !Number.isNaN(parsedDate.getTime())
+    ? parsedDate.toLocaleTimeString()
+    : '--:--:--';
+
+  meta.textContent =
+    `${item.city || ''}, ${item.country || ''} • ` +
+    `${item.device || ''} • ${timeStr}`;
+
+  const price = document.createElement('div');
+  price.className = 'ticker-price';
+  price.textContent = currencyFormatter.format(Number(item.amount) || 0);
+
+  details.appendChild(product);
+  details.appendChild(meta);
+
+  card.appendChild(details);
+  card.appendChild(price);
 
   tickerList.insertBefore(card, tickerList.firstChild);
 
-  // Keep list bounded to 25 items strictly using for-loop (NO while loop)
+  // Keep list bounded to 25 items strictly using for-loop
   const items = tickerList.querySelectorAll('.ticker-item');
   if (items.length > 25) {
     for (let i = 25; i < items.length; i++) {

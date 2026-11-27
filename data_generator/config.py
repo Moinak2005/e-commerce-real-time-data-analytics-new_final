@@ -56,12 +56,12 @@ CITIES = [
     {"city": "Hyderabad", "country": "India"},
     {"city": "Pune", "country": "India"},
     {"city": "Chennai", "country": "India"},
-    {"city": "San Francisco", "country": "United States"},
-    {"city": "New York", "country": "United States"},
-    {"city": "London", "country": "United Kingdom"},
-    {"city": "Tokyo", "country": "Japan"},
-    {"city": "Berlin", "country": "Germany"},
-    {"city": "Singapore", "country": "Singapore"},
+    {"city": "Kolkata", "country": "India"},
+    {"city": "Ahmedabad", "country": "India"},
+    {"city": "Jaipur", "country": "India"},
+    {"city": "Chandigarh", "country": "India"},
+    {"city": "Surat", "country": "India"},
+    {"city": "Lucknow", "country": "India"},
 ]
 
 DEFAULT_API_ENDPOINT = "http://127.0.0.1:8000/api/v1/events"
