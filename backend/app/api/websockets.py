@@ -93,12 +93,12 @@ async def event_queue_consumer_worker():
         try:
             event = await get_next_event()
             try:
-                snapshot, is_purchase = aggregator.record_event(event)
+                snapshot, is_ticker_event = aggregator.record_event(event)
 
-                # Instant push to clients if high-priority purchase occurred
-                if is_purchase and manager.active_connections:
+                # Instant push to clients when a purchase or return occurs
+                if is_ticker_event and manager.active_connections:
                     payload = snapshot.model_dump()
-                    payload["trigger"] = "instant_purchase"
+                    payload["trigger"] = "instant_return" if event.event_type == "return" else "instant_purchase"
                     await manager.broadcast_json(payload)
             finally:
                 mark_event_done()

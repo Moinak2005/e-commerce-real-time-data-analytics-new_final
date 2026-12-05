@@ -227,13 +227,16 @@ function handleMetricsUpdate(data) {
 }
 
 /**
- * Render individual purchase card in ticker feed safely using textContent
+ * Render individual purchase or return card in ticker feed safely using textContent
  */
 function renderTickerItem(item) {
   if (!tickerList) return;
 
+  const numericAmount = Number(item.amount) || 0;
+  const isReturn = item.event_type === 'return' || numericAmount < 0;
+
   const card = document.createElement('div');
-  card.className = 'ticker-item';
+  card.className = isReturn ? 'ticker-item ticker-item-return' : 'ticker-item';
   card.id = `ticker-${String(item.event_id)}`;
 
   const details = document.createElement('div');
@@ -246,18 +249,28 @@ function renderTickerItem(item) {
   const meta = document.createElement('div');
   meta.className = 'ticker-meta';
 
+  if (isReturn) {
+    const returnBadge = document.createElement('span');
+    returnBadge.className = 'ticker-badge-return';
+    returnBadge.textContent = 'RETURN';
+    meta.appendChild(returnBadge);
+  }
+
   const parsedDate = item.timestamp ? new Date(item.timestamp) : null;
   const timeStr = parsedDate && !Number.isNaN(parsedDate.getTime())
     ? parsedDate.toLocaleTimeString()
     : '--:--:--';
 
-  meta.textContent =
-    `${item.city || ''}, ${item.country || ''} • ` +
-    `${item.device || ''} • ${timeStr}`;
+  meta.appendChild(
+    document.createTextNode(
+      `${item.city || ''}, ${item.country || ''} • ${item.device || ''} • ${timeStr}`
+    )
+  );
 
   const price = document.createElement('div');
-  price.className = 'ticker-price';
-  price.textContent = currencyFormatter.format(Number(item.amount) || 0);
+  price.className = isReturn ? 'ticker-price ticker-price-return' : 'ticker-price';
+  const formattedAbs = currencyFormatter.format(Math.abs(numericAmount));
+  price.textContent = isReturn ? `-${formattedAbs}` : formattedAbs;
 
   details.appendChild(product);
   details.appendChild(meta);

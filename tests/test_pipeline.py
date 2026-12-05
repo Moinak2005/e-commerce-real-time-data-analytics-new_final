@@ -107,6 +107,67 @@ class TestAggregatorLogic(unittest.TestCase):
             self.assertEqual(snap_after_expiry.rolling_revenue_60s, 0.0)
             self.assertEqual(snap_after_expiry.total_revenue_lifetime, 2000.0)
 
+    def test_return_subtracts_revenue_and_expires_from_window(self):
+        with patch("backend.app.services.aggregator.time.monotonic") as mock_mono:
+            mock_mono.return_value = 100.0
+            agg = LiveAnalyticsAggregator(window_seconds=60)
+            agg.record_event(
+                EventPayload(**make_event(event_type="purchase", category="Electronics", price=1500.0, quantity=2))
+            )
+
+            mock_mono.return_value = 110.0
+            agg.record_event(
+                EventPayload(**make_event(event_type="return", category="Electronics", price=500.0, quantity=1))
+            )
+
+            snap = agg.get_snapshot()
+            self.assertEqual(snap.purchases_count, 1)
+            self.assertEqual(snap.returns_count, 1)
+            self.assertEqual(snap.total_revenue_lifetime, 2500.0)
+            self.assertEqual(snap.rolling_revenue_60s, 2500.0)
+            self.assertEqual(snap.category_revenue["Electronics"], 2500.0)
+            self.assertEqual(snap.recent_purchases[0].event_type, "return")
+            self.assertEqual(snap.recent_purchases[0].amount, -500.0)
+            self.assertEqual(len(snap.top_products), 1)
+            self.assertEqual(snap.top_products[0].units_sold, 1)
+            self.assertEqual(snap.top_products[0].revenue, 2500.0)
+
+            # Advance time so purchase expires while return remains in window
+            mock_mono.return_value = 165.0
+            snap_mid = agg.get_snapshot()
+            self.assertEqual(snap_mid.rolling_revenue_60s, -500.0)
+            self.assertEqual(snap_mid.total_revenue_lifetime, 2500.0)
+
+            # Advance time so return also expires from window (adds back 500.0)
+            mock_mono.return_value = 175.0
+            snap_end = agg.get_snapshot()
+            self.assertEqual(snap_end.rolling_revenue_60s, 0.0)
+            self.assertEqual(snap_end.total_revenue_lifetime, 2500.0)
+
+    def test_generator_return_uses_recent_purchase_when_available(self):
+        from data_generator import generator as gen
+
+        gen.RECENT_PURCHASES.clear()
+        with patch("data_generator.generator.random.choices") as mock_choices:
+            mock_choices.side_effect = [
+                ["purchase"],
+                ["Electronics"],
+                ["desktop"],
+                [{"city": "Bengaluru", "country": "India"}],
+                [2],
+            ]
+            purchase_ev = gen.generate_event()
+            self.assertEqual(purchase_ev["event_type"], "purchase")
+            self.assertEqual(len(gen.RECENT_PURCHASES), 1)
+
+            mock_choices.side_effect = [["return"]]
+            return_ev = gen.generate_event()
+            self.assertEqual(return_ev["event_type"], "return")
+            self.assertEqual(return_ev["product_id"], purchase_ev["product_id"])
+            self.assertEqual(return_ev["price"], purchase_ev["price"])
+            self.assertLessEqual(return_ev["quantity"], purchase_ev["quantity"])
+            self.assertGreaterEqual(return_ev["quantity"], 1)
+
 
 class TestGeneratorRateValidation(unittest.TestCase):
     def test_positive_rate_accepts_fraction(self):
@@ -157,6 +218,14 @@ class TestAPIEndpointsAndWebSockets(unittest.TestCase):
                 _ = await event_queue.get()
                 event_queue.task_done()
 
+                # Valid return event
+                res_return = await client.post("/api/v1/events", json=make_event(event_type="return", price=500.0))
+                self.assertEqual(res_return.status_code, 202)
+                self.assertEqual(res_return.json()["status"], "queued")
+
+                _ = await event_queue.get()
+                event_queue.task_done()
+
                 # Invalid event type
                 res_bad_type = await client.post("/api/v1/events", json=make_event(event_type="refund"))
                 self.assertEqual(res_bad_type.status_code, 422)
@@ -181,6 +250,7 @@ class TestAPIEndpointsAndWebSockets(unittest.TestCase):
                 res_metrics = await client.get("/api/v1/metrics")
                 self.assertEqual(res_metrics.status_code, 200)
                 self.assertIn("rolling_revenue_60s", res_metrics.json())
+                self.assertIn("returns_count", res_metrics.json())
 
         asyncio.run(run_api_checks())
 
@@ -241,6 +311,22 @@ class TestAPIEndpointsAndWebSockets(unittest.TestCase):
                         ws.sent_messages[0]["recent_purchases"][0]["product_name"],
                         "<img src=x onerror=alert(1)>",
                     )
+
+                    await push_event(
+                        EventPayload(
+                            **make_event(
+                                event_type="return",
+                                product_name="Returned Headphones",
+                                price=499.0,
+                                quantity=2,
+                            )
+                        )
+                    )
+                    await asyncio.wait_for(event_queue.join(), timeout=2.0)
+                    self.assertEqual(len(ws.sent_messages), 2)
+                    self.assertEqual(ws.sent_messages[1]["trigger"], "instant_return")
+                    self.assertEqual(ws.sent_messages[1]["recent_purchases"][0]["event_type"], "return")
+                    self.assertEqual(ws.sent_messages[1]["recent_purchases"][0]["amount"], -998.0)
                 finally:
                     worker.cancel()
                     await asyncio.gather(worker, return_exceptions=True)

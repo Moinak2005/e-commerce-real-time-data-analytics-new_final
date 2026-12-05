@@ -47,9 +47,10 @@ CATEGORY_WEIGHTS = {
 }
 
 EVENT_WEIGHTS = {
-    "view": 0.70,
+    "view": 0.67,
     "add_to_cart": 0.20,
     "purchase": 0.10,
+    "return": 0.03,
 }
 
 DEVICES = [
