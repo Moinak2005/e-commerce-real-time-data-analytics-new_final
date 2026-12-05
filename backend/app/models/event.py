@@ -13,7 +13,7 @@ class Location(BaseModel):
 class EventPayload(BaseModel):
     event_id: str = Field(min_length=1, max_length=64)
     timestamp: str = Field(min_length=1, max_length=64)
-    event_type: Literal["view", "add_to_cart", "purchase"]
+    event_type: Literal["view", "add_to_cart", "purchase", "return"]
     user_id: str = Field(min_length=1, max_length=64)
     product_id: str = Field(min_length=1, max_length=64)
     product_name: str = Field(min_length=1, max_length=150)
@@ -41,6 +41,7 @@ class IngestResponse(BaseModel):
 class TickerItem(BaseModel):
     event_id: str
     timestamp: str
+    event_type: Literal["purchase", "return"] = "purchase"
     product_name: str
     category: str
     amount: float
@@ -48,6 +49,14 @@ class TickerItem(BaseModel):
     city: str
     country: str
     device: str
+
+
+class TopProductItem(BaseModel):
+    product_id: str
+    product_name: str
+    category: str
+    units_sold: int
+    revenue: float
 
 
 class MetricsSnapshot(BaseModel):
@@ -65,6 +74,7 @@ class MetricsSnapshot(BaseModel):
     views_count: int
     cart_additions_count: int
     purchases_count: int
+    returns_count: int
     conversion_rate_percent: float
 
     # Category and Device Distribution
@@ -72,5 +82,6 @@ class MetricsSnapshot(BaseModel):
     category_revenue: Dict[str, float]
     device_counts: Dict[str, int]
 
-    # Recent Live Ticker Items
+    # Recent Live Ticker Items & Top Products
     recent_purchases: List[TickerItem]
+    top_products: List[TopProductItem] = Field(default_factory=list)

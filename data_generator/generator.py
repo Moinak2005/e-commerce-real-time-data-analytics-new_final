@@ -1,11 +1,12 @@
 """Synthetic E-Commerce Event Generator.
 
-Simulates realistic user browsing, cart additions, and purchase events
+Simulates realistic user browsing, cart additions, purchase, and return events
 and streams them over HTTP to the ingestion API.
 """
 
 import argparse
 import asyncio
+from collections import deque
 import random
 import sys
 import uuid
@@ -77,37 +78,56 @@ EVENT_PROBS = list(EVENT_WEIGHTS.values())
 
 DEVICE_NAMES = [d[0] for d in DEVICES]
 DEVICE_PROBS = [d[1] for d in DEVICES]
+RECENT_PURCHASES: deque[dict] = deque(maxlen=100)
 
 
 def generate_event() -> dict:
-    category = random.choices(CATEGORY_NAMES, weights=CATEGORY_PROBS, k=1)[0]
-    product = random.choice(PRODUCTS_BY_CATEGORY[category])
     event_type = random.choices(EVENT_TYPES, weights=EVENT_PROBS, k=1)[0]
-    device = random.choices(DEVICE_NAMES, weights=DEVICE_PROBS, k=1)[0]
-    location = random.choices(CITY_LOCATIONS, weights=CITY_PROBS, k=1)[0]
-    user_id = random.choice(USER_POOL)
 
-    price = round(random.uniform(product["min_price"], product["max_price"]), 2)
-    if event_type == "purchase":
-        quantity = random.choices([1, 2, 3, 4], weights=[0.74, 0.16, 0.07, 0.03], k=1)[0]
-    elif event_type == "add_to_cart":
-        quantity = random.choices([1, 2], weights=[0.85, 0.15], k=1)[0]
+    if event_type == "return" and RECENT_PURCHASES:
+        purchased = random.choice(RECENT_PURCHASES)
+        user_id = purchased["user_id"]
+        product_id = purchased["product_id"]
+        product_name = purchased["product_name"]
+        category = purchased["category"]
+        price = purchased["price"]
+        quantity = random.randint(1, purchased["quantity"])
+        device = purchased["device"]
+        location = dict(purchased["location"])
     else:
-        quantity = 1
+        category = random.choices(CATEGORY_NAMES, weights=CATEGORY_PROBS, k=1)[0]
+        product = random.choice(PRODUCTS_BY_CATEGORY[category])
+        device = random.choices(DEVICE_NAMES, weights=DEVICE_PROBS, k=1)[0]
+        location = random.choices(CITY_LOCATIONS, weights=CITY_PROBS, k=1)[0]
+        user_id = random.choice(USER_POOL)
 
-    return {
+        price = round(random.uniform(product["min_price"], product["max_price"]), 2)
+        if event_type == "purchase":
+            quantity = random.choices([1, 2, 3, 4], weights=[0.74, 0.16, 0.07, 0.03], k=1)[0]
+        elif event_type == "add_to_cart":
+            quantity = random.choices([1, 2], weights=[0.85, 0.15], k=1)[0]
+        else:
+            quantity = 1
+
+        product_id = product["product_id"]
+        product_name = product["product_name"]
+
+    event = {
         "event_id": str(uuid.uuid4()),
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "event_type": event_type,
         "user_id": user_id,
-        "product_id": product["product_id"],
-        "product_name": product["product_name"],
-        "category": product["category"],
+        "product_id": product_id,
+        "product_name": product_name,
+        "category": category,
         "price": price,
         "quantity": quantity,
         "device": device,
         "location": location,
     }
+    if event_type == "purchase":
+        RECENT_PURCHASES.append(event)
+    return event
 
 
 async def run_generator(endpoint: str, rate: float, duration: float | None = None, steady: bool = False):
@@ -143,6 +163,9 @@ async def run_generator(endpoint: str, rate: float, duration: float | None = Non
                         if event["event_type"] == "purchase":
                             total = round(event["price"] * event["quantity"], 2)
                             print(f"[PURCHASE] {event['product_name'][:28]:<28} | ₹{total:>9.2f} | {event['location']['city']}")
+                        elif event["event_type"] == "return":
+                            total = round(event["price"] * event["quantity"], 2)
+                            print(f"[RETURN]   {event['product_name'][:28]:<28} | -₹{total:>8.2f} | {event['location']['city']}")
                         elif events_sent % 25 == 0:
                             print(f"[STREAMING] {events_sent} events emitted ({event['event_type']} - {event['category']})")
                     else:
