@@ -37,6 +37,15 @@ CATEGORIES_CATALOGUE = {
     ],
 }
 
+# Weighted category popularity so category charts show realistic differences
+CATEGORY_WEIGHTS = {
+    "Electronics": 0.28,
+    "Fashion": 0.26,
+    "Home & Living": 0.18,
+    "Beauty & Health": 0.16,
+    "Books & Media": 0.12,
+}
+
 EVENT_WEIGHTS = {
     "view": 0.70,
     "add_to_cart": 0.20,
@@ -44,25 +53,34 @@ EVENT_WEIGHTS = {
 }
 
 DEVICES = [
-    ("desktop", 0.45),
-    ("mobile", 0.45),
-    ("tablet", 0.10),
+    ("desktop", 0.42),
+    ("mobile", 0.50),
+    ("tablet", 0.08),
 ]
 
 CITIES = [
-    {"city": "Bengaluru", "country": "India"},
-    {"city": "Mumbai", "country": "India"},
-    {"city": "Delhi", "country": "India"},
-    {"city": "Hyderabad", "country": "India"},
-    {"city": "Pune", "country": "India"},
-    {"city": "Chennai", "country": "India"},
-    {"city": "Kolkata", "country": "India"},
-    {"city": "Ahmedabad", "country": "India"},
-    {"city": "Jaipur", "country": "India"},
-    {"city": "Chandigarh", "country": "India"},
-    {"city": "Surat", "country": "India"},
-    {"city": "Lucknow", "country": "India"},
+    {"city": "Bengaluru", "country": "India", "weight": 0.15},
+    {"city": "Mumbai", "country": "India", "weight": 0.15},
+    {"city": "Delhi", "country": "India", "weight": 0.13},
+    {"city": "Hyderabad", "country": "India", "weight": 0.10},
+    {"city": "Pune", "country": "India", "weight": 0.09},
+    {"city": "Chennai", "country": "India", "weight": 0.08},
+    {"city": "Kolkata", "country": "India", "weight": 0.07},
+    {"city": "Ahmedabad", "country": "India", "weight": 0.05},
+    {"city": "Jaipur", "country": "India", "weight": 0.04},
+    {"city": "Chandigarh", "country": "India", "weight": 0.03},
+    {"city": "Surat", "country": "India", "weight": 0.03},
+    {"city": "Lucknow", "country": "India", "weight": 0.02},
+    {"city": "Kochi", "country": "India", "weight": 0.02},
+    {"city": "Indore", "country": "India", "weight": 0.02},
+    {"city": "Nagpur", "country": "India", "weight": 0.02},
 ]
+
+# Traffic randomness settings (organic jitter + occasional short bursts)
+JITTER_RANGE = (0.4, 1.6)
+BURST_PROBABILITY = 0.08
+BURST_LENGTH_RANGE = (3, 7)
+BURST_SPEEDUP_RANGE = (2.0, 3.5)
 
 DEFAULT_API_ENDPOINT = "http://127.0.0.1:8000/api/v1/events"
 

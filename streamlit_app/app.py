@@ -180,37 +180,98 @@ def get_stream_client(backend_url: str) -> LiveStreamClient:
     return LiveStreamClient(backend_url)
 
 
-def inject_custom_css() -> None:
+THEMES: Dict[str, Dict[str, str]] = {
+    "Dark": {
+        "app_bg": (
+            "radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.09) 0%, transparent 40%), "
+            "radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.07) 0%, transparent 40%), "
+            "#080c14"
+        ),
+        "sidebar_bg": "#0b1120",
+        "text_main": "#f8fafc",
+        "text_muted": "#94a3b8",
+        "stage_text": "#e2e8f0",
+        "card_bg": "rgba(15, 23, 42, 0.78)",
+        "panel_bg": "rgba(15, 23, 42, 0.75)",
+        "ticker_bg": "rgba(30, 41, 59, 0.65)",
+        "badge_bg": "rgba(30, 41, 59, 0.85)",
+        "pill_bg": "rgba(15, 23, 42, 0.85)",
+        "border": "rgba(255, 255, 255, 0.08)",
+        "bar_bg": "rgba(255, 255, 255, 0.07)",
+        "chart_grid": "rgba(255, 255, 255, 0.06)",
+        "chart_domain": "rgba(255, 255, 255, 0.12)",
+        "chart_label": "#94a3b8",
+        "legend_label": "#cbd5e1",
+        "emerald": "#10b981",
+    },
+    "Light": {
+        "app_bg": (
+            "radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.07) 0%, transparent 40%), "
+            "radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.06) 0%, transparent 40%), "
+            "#f1f5f9"
+        ),
+        "sidebar_bg": "#ffffff",
+        "text_main": "#0f172a",
+        "text_muted": "#475569",
+        "stage_text": "#1e293b",
+        "card_bg": "#ffffff",
+        "panel_bg": "#ffffff",
+        "ticker_bg": "#f8fafc",
+        "badge_bg": "#e2e8f0",
+        "pill_bg": "#ffffff",
+        "border": "rgba(15, 23, 42, 0.10)",
+        "bar_bg": "rgba(15, 23, 42, 0.08)",
+        "chart_grid": "rgba(15, 23, 42, 0.08)",
+        "chart_domain": "rgba(15, 23, 42, 0.18)",
+        "chart_label": "#475569",
+        "legend_label": "#334155",
+        "emerald": "#059669",
+    },
+}
+
+
+def inject_custom_css(theme_name: str) -> None:
+    t = THEMES[theme_name]
     st.markdown(
-        """
+        f"""
         <style>
-        .stApp {
-            background: radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.09) 0%, transparent 40%),
-                        radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.07) 0%, transparent 40%),
-                        #080c14;
-            color: #f8fafc;
-        }
-        .block-container {
-            padding-top: 1.5rem;
+        [data-testid="stHeader"] {{
+            background: transparent;
+            color: {t["text_main"]};
+        }}
+        [data-testid="stSidebar"] {{
+            background-color: {t["sidebar_bg"]};
+            color: {t["text_main"]};
+            border-right: 1px solid {t["border"]};
+        }}
+        [data-testid="stSidebar"] * {{
+            color: {t["text_main"]};
+        }}
+        .stApp {{
+            background: {t["app_bg"]};
+            color: {t["text_main"]};
+        }}
+        .block-container {{
+            padding-top: 4.25rem;
             padding-bottom: 1.5rem;
             max-width: 1500px;
-        }
-        .ps-header {
+        }}
+        .ps-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding-bottom: 14px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 6px 0 14px 0;
+            border-bottom: 1px solid {t["border"]};
             margin-bottom: 18px;
             flex-wrap: wrap;
             gap: 12px;
-        }
-        .ps-brand {
+        }}
+        .ps-brand {{
             display: flex;
             align-items: center;
             gap: 12px;
-        }
-        .ps-icon {
+        }}
+        .ps-icon {{
             width: 42px;
             height: 42px;
             border-radius: 11px;
@@ -219,40 +280,41 @@ def inject_custom_css() -> None:
             align-items: center;
             justify-content: center;
             font-size: 20px;
+            color: #ffffff;
             box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);
-        }
-        .ps-title {
+        }}
+        .ps-title {{
             font-size: 21px;
             font-weight: 800;
             letter-spacing: -0.4px;
-            color: #f8fafc;
+            color: {t["text_main"]};
             margin: 0;
-        }
-        .ps-title span { color: #06b6d4; }
-        .ps-subtitle {
+        }}
+        .ps-title span {{ color: #06b6d4; }}
+        .ps-subtitle {{
             font-size: 12.5px;
-            color: #94a3b8;
+            color: {t["text_muted"]};
             margin: 0;
-        }
-        .ps-badges {
+        }}
+        .ps-badges {{
             display: flex;
             align-items: center;
             gap: 10px;
-        }
-        .ps-engine-badge {
-            background: rgba(30, 41, 59, 0.7);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+        }}
+        .ps-engine-badge {{
+            background: {t["badge_bg"]};
+            border: 1px solid {t["border"]};
             border-radius: 8px;
             padding: 6px 12px;
             font-size: 12px;
-            color: #94a3b8;
-        }
-        .ps-engine-tag {
+            color: {t["text_muted"]};
+        }}
+        .ps-engine-tag {{
             color: #6366f1;
             font-weight: 700;
             margin-right: 6px;
-        }
-        .ps-pill {
+        }}
+        .ps-pill {{
             display: inline-flex;
             align-items: center;
             gap: 8px;
@@ -260,142 +322,145 @@ def inject_custom_css() -> None:
             border-radius: 999px;
             font-size: 12px;
             font-weight: 700;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            background: rgba(15, 23, 42, 0.85);
-        }
-        .ps-pill.live {
+            border: 1px solid {t["border"]};
+            background: {t["pill_bg"]};
+        }}
+        .ps-pill.live {{
             border-color: rgba(16, 185, 129, 0.45);
-            color: #10b981;
+            color: {t["emerald"]};
             background: rgba(16, 185, 129, 0.12);
-        }
-        .ps-pill.connecting {
+        }}
+        .ps-pill.connecting {{
             border-color: rgba(245, 158, 11, 0.45);
-            color: #f59e0b;
+            color: #d97706;
             background: rgba(245, 158, 11, 0.12);
-        }
-        .ps-pill.off {
+        }}
+        .ps-pill.off {{
             border-color: rgba(244, 63, 94, 0.45);
-            color: #f43f5e;
+            color: #e11d48;
             background: rgba(244, 63, 94, 0.12);
-        }
-        .ps-kpi-card {
-            background: rgba(15, 23, 42, 0.78);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+        }}
+        .ps-kpi-card {{
+            background: {t["card_bg"]};
+            border: 1px solid {t["border"]};
             border-radius: 14px;
             padding: 16px 18px;
             height: 100%;
-        }
-        .ps-kpi-title {
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        }}
+        .ps-kpi-title {{
             font-size: 12px;
             font-weight: 600;
-            color: #94a3b8;
+            color: {t["text_muted"]};
             text-transform: uppercase;
             letter-spacing: 0.4px;
             margin-bottom: 6px;
-        }
-        .ps-kpi-val {
+        }}
+        .ps-kpi-val {{
             font-size: 26px;
             font-weight: 800;
-            color: #f8fafc;
+            color: {t["text_main"]};
             line-height: 1.2;
             margin-bottom: 6px;
-        }
-        .ps-kpi-sub {
+        }}
+        .ps-kpi-sub {{
             font-size: 12px;
-            color: #94a3b8;
-        }
-        .ps-kpi-sub strong { color: #10b981; }
-        .ps-panel {
-            background: rgba(15, 23, 42, 0.75);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: {t["text_muted"]};
+        }}
+        .ps-kpi-sub strong {{ color: {t["emerald"]}; }}
+        .ps-panel {{
+            background: {t["panel_bg"]};
+            border: 1px solid {t["border"]};
             border-radius: 14px;
             padding: 16px 18px;
             margin-bottom: 14px;
-        }
-        .ps-panel-title {
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        }}
+        .ps-panel-title {{
             font-size: 15px;
             font-weight: 700;
-            color: #f8fafc;
+            color: {t["text_main"]};
             margin-bottom: 2px;
-        }
-        .ps-panel-sub {
+        }}
+        .ps-panel-sub {{
             font-size: 12px;
-            color: #94a3b8;
+            color: {t["text_muted"]};
             margin-bottom: 10px;
-        }
-        .ps-stage { margin-bottom: 12px; }
-        .ps-stage-row {
+        }}
+        .ps-stage {{ margin-bottom: 12px; }}
+        .ps-stage-row {{
             display: flex;
             justify-content: space-between;
             font-size: 12.5px;
-            color: #e2e8f0;
+            color: {t["stage_text"]};
             margin-bottom: 4px;
-        }
-        .ps-bar-bg {
+        }}
+        .ps-bar-bg {{
             width: 100%;
             height: 8px;
-            background: rgba(255, 255, 255, 0.07);
+            background: {t["bar_bg"]};
             border-radius: 999px;
             overflow: hidden;
-        }
-        .ps-bar-fill { height: 100%; border-radius: 999px; }
-        .ps-ticker-scroll {
+        }}
+        .ps-bar-fill {{ height: 100%; border-radius: 999px; }}
+        .ps-ticker-scroll {{
             max-height: 410px;
             overflow-y: auto;
             display: flex;
             flex-direction: column;
             gap: 8px;
             padding-right: 4px;
-        }
-        .ps-ticker-item {
-            background: rgba(30, 41, 59, 0.65);
-            border: 1px solid rgba(255, 255, 255, 0.07);
-            border-left: 3px solid #10b981;
+        }}
+        .ps-ticker-item {{
+            background: {t["ticker_bg"]};
+            border: 1px solid {t["border"]};
+            border-left: 3px solid {t["emerald"]};
             border-radius: 10px;
             padding: 10px 12px;
             display: flex;
             justify-content: space-between;
             align-items: center;
             gap: 10px;
-        }
-        .ps-ticker-prod {
+        }}
+        .ps-ticker-prod {{
             font-size: 13px;
             font-weight: 600;
-            color: #f8fafc;
-        }
-        .ps-ticker-meta {
+            color: {t["text_main"]};
+        }}
+        .ps-ticker-meta {{
             font-size: 11.5px;
-            color: #94a3b8;
-        }
-        .ps-ticker-price {
+            color: {t["text_muted"]};
+        }}
+        .ps-ticker-price {{
             font-size: 13.5px;
             font-weight: 700;
-            color: #10b981;
+            color: {t["emerald"]};
             white-space: nowrap;
-        }
-        .ps-device-row {
+        }}
+        .ps-device-row {{
             display: flex;
             gap: 8px;
             flex-wrap: wrap;
             margin-top: 12px;
             padding-top: 10px;
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
-        }
-        .ps-device-badge {
-            background: rgba(30, 41, 59, 0.85);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-top: 1px solid {t["border"]};
+        }}
+        .ps-device-badge {{
+            background: {t["badge_bg"]};
+            border: 1px solid {t["border"]};
             border-radius: 8px;
             padding: 4px 10px;
             font-size: 11.5px;
-            color: #cbd5e1;
-        }
+            color: {t["stage_text"]};
+        }}
         </style>
         """,
         unsafe_allow_html=True,
     )
 
 
-def render_dashboard_body(client: LiveStreamClient) -> None:
+def render_dashboard_body(client: LiveStreamClient, theme_name: str) -> None:
+    t = THEMES[theme_name]
     state = client.get_state()
     snapshot = state["snapshot"]
 
@@ -461,7 +526,7 @@ def render_dashboard_body(client: LiveStreamClient) -> None:
             f"""
             <div class="ps-kpi-card">
                 <div class="ps-kpi-title">⚡ Live Velocity</div>
-                <div class="ps-kpi-val">{eps:.1f} <span style="font-size:14px;color:#94a3b8;">EPS</span></div>
+                <div class="ps-kpi-val">{eps:.1f} <span style="font-size:14px;color:{t["text_muted"]};">EPS</span></div>
                 <div class="ps-kpi-sub">Events per second (60s sliding window)</div>
             </div>
             """,
@@ -515,10 +580,10 @@ def render_dashboard_body(client: LiveStreamClient) -> None:
                 "config": {
                     "view": {"stroke": "transparent"},
                     "axis": {
-                        "gridColor": "rgba(255,255,255,0.06)",
-                        "domainColor": "rgba(255,255,255,0.12)",
-                        "labelColor": "#94a3b8",
-                        "titleColor": "#94a3b8",
+                        "gridColor": t["chart_grid"],
+                        "domainColor": t["chart_domain"],
+                        "labelColor": t["chart_label"],
+                        "titleColor": t["chart_label"],
                     },
                 },
                 "data": {"values": vel_points},
@@ -600,7 +665,7 @@ def render_dashboard_body(client: LiveStreamClient) -> None:
                         "background": "transparent",
                         "config": {
                             "view": {"stroke": "transparent"},
-                            "legend": {"labelColor": "#cbd5e1", "titleColor": "#cbd5e1"},
+                            "legend": {"labelColor": t["legend_label"], "titleColor": t["legend_label"]},
                         },
                         "data": {"values": cat_rows},
                         "mark": {"type": "arc", "innerRadius": 48},
@@ -651,7 +716,7 @@ def render_dashboard_body(client: LiveStreamClient) -> None:
             ticker_body = f'<div class="ps-ticker-scroll">{"".join(cards_html)}</div>'
         else:
             ticker_body = (
-                '<div style="padding:36px 12px;text-align:center;color:#94a3b8;font-size:13px;">'
+                f'<div style="padding:36px 12px;text-align:center;color:{t["text_muted"]};font-size:13px;">'
                 "Waiting for simulated orders from generator..."
                 "</div>"
             )
@@ -679,10 +744,10 @@ def main() -> None:
         page_icon="⚡",
         layout="wide",
     )
-    inject_custom_css()
 
     with st.sidebar:
         st.header("Dashboard Controls")
+        theme_name = st.radio("Theme Mode", ["Dark", "Light"], index=0, horizontal=True)
         backend_url = st.text_input("FastAPI Backend URL", value=DEFAULT_BACKEND_URL)
         live_enabled = st.toggle("Live Auto-Refresh (1s)", value=True)
         st.caption(
@@ -690,16 +755,17 @@ def main() -> None:
             "read from the same FastAPI backend."
         )
 
+    inject_custom_css(theme_name)
     client = get_stream_client(backend_url)
 
     if live_enabled:
         @st.fragment(run_every=1.0)
         def live_fragment() -> None:
-            render_dashboard_body(client)
+            render_dashboard_body(client, theme_name)
 
         live_fragment()
     else:
-        render_dashboard_body(client)
+        render_dashboard_body(client, theme_name)
         if st.button("Refresh Snapshot Now"):
             client.fetch_rest_fallback()
 

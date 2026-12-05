@@ -22,38 +22,55 @@ from faker import Faker
 
 try:
     from data_generator.config import (
+        BURST_LENGTH_RANGE,
+        BURST_PROBABILITY,
+        BURST_SPEEDUP_RANGE,
         CATEGORIES_CATALOGUE,
+        CATEGORY_WEIGHTS,
         CITIES,
         DEFAULT_API_ENDPOINT,
         DEVICES,
         EVENT_WEIGHTS,
+        JITTER_RANGE,
     )
 except ImportError:
     from config import (  # type: ignore
+        BURST_LENGTH_RANGE,
+        BURST_PROBABILITY,
+        BURST_SPEEDUP_RANGE,
         CATEGORIES_CATALOGUE,
+        CATEGORY_WEIGHTS,
         CITIES,
         DEFAULT_API_ENDPOINT,
         DEVICES,
         EVENT_WEIGHTS,
+        JITTER_RANGE,
     )
 
 fake = Faker()
 
-# Pre-generate a pool of 200 consistent users and stable product IDs per item
-USER_POOL = [f"usr_{fake.unique.random_number(digits=5)}" for _ in range(200)]
-FLATTENED_PRODUCTS = []
+# Pre-generate a pool of 500 consistent users and stable product IDs per item
+USER_POOL = [f"usr_{fake.unique.random_number(digits=5)}" for _ in range(500)]
+PRODUCTS_BY_CATEGORY: dict[str, list[dict]] = {}
 
 prod_idx = 100
 for cat, items in CATEGORIES_CATALOGUE.items():
+    PRODUCTS_BY_CATEGORY[cat] = []
     for item in items:
         prod_idx += 1
-        FLATTENED_PRODUCTS.append({
+        PRODUCTS_BY_CATEGORY[cat].append({
             "product_id": f"prod_{prod_idx}",
             "product_name": item["name"],
             "category": cat,
             "min_price": item["price_range"][0],
             "max_price": item["price_range"][1],
         })
+
+CATEGORY_NAMES = list(PRODUCTS_BY_CATEGORY.keys())
+CATEGORY_PROBS = [CATEGORY_WEIGHTS.get(c, 1.0) for c in CATEGORY_NAMES]
+
+CITY_LOCATIONS = [{"city": c["city"], "country": c["country"]} for c in CITIES]
+CITY_PROBS = [c.get("weight", 1.0) for c in CITIES]
 
 EVENT_TYPES = list(EVENT_WEIGHTS.keys())
 EVENT_PROBS = list(EVENT_WEIGHTS.values())
@@ -63,14 +80,20 @@ DEVICE_PROBS = [d[1] for d in DEVICES]
 
 
 def generate_event() -> dict:
-    product = random.choice(FLATTENED_PRODUCTS)
+    category = random.choices(CATEGORY_NAMES, weights=CATEGORY_PROBS, k=1)[0]
+    product = random.choice(PRODUCTS_BY_CATEGORY[category])
     event_type = random.choices(EVENT_TYPES, weights=EVENT_PROBS, k=1)[0]
     device = random.choices(DEVICE_NAMES, weights=DEVICE_PROBS, k=1)[0]
-    location = random.choice(CITIES)
+    location = random.choices(CITY_LOCATIONS, weights=CITY_PROBS, k=1)[0]
     user_id = random.choice(USER_POOL)
 
     price = round(random.uniform(product["min_price"], product["max_price"]), 2)
-    quantity = 1 if event_type != "purchase" else random.choices([1, 2, 3], weights=[0.8, 0.15, 0.05], k=1)[0]
+    if event_type == "purchase":
+        quantity = random.choices([1, 2, 3, 4], weights=[0.74, 0.16, 0.07, 0.03], k=1)[0]
+    elif event_type == "add_to_cart":
+        quantity = random.choices([1, 2], weights=[0.85, 0.15], k=1)[0]
+    else:
+        quantity = 1
 
     return {
         "event_id": str(uuid.uuid4()),
@@ -87,18 +110,20 @@ def generate_event() -> dict:
     }
 
 
-async def run_generator(endpoint: str, rate: float, duration: float | None = None):
+async def run_generator(endpoint: str, rate: float, duration: float | None = None, steady: bool = False):
     print("=" * 60)
-    print("🚀 E-Commerce Real-Time Event Generator (Option C)")
+    print("🚀 E-Commerce Real-Time Event Generator")
     print(f"📡 Target Endpoint: {endpoint}")
-    print(f"⚡ Target Rate:     {rate} events/sec")
+    print(f"⚡ Target Rate:     {rate} events/sec ({'steady' if steady else 'organic jitter + bursts'})")
     if duration:
         print(f"⏱️  Duration:        {duration} seconds")
     else:
         print("⏱️  Duration:        Continuous (Press Ctrl+C to stop)")
     print("=" * 60)
 
-    delay = 1.0 / rate
+    base_delay = 1.0 / rate
+    burst_remaining = 0
+    burst_speedup = 1.0
     events_sent = 0
     errors_count = 0
     start_time = asyncio.get_event_loop().time()
@@ -131,7 +156,20 @@ async def run_generator(endpoint: str, rate: float, duration: float | None = Non
                     elif errors_count % 30 == 0:
                         print(f"[RETRYING] Waiting for backend at {endpoint}...")
 
-                await asyncio.sleep(delay)
+                if steady:
+                    await asyncio.sleep(base_delay)
+                else:
+                    if burst_remaining <= 0 and random.random() < BURST_PROBABILITY:
+                        burst_remaining = random.randint(*BURST_LENGTH_RANGE)
+                        burst_speedup = random.uniform(*BURST_SPEEDUP_RANGE)
+
+                    if burst_remaining > 0:
+                        burst_remaining -= 1
+                        sleep_time = base_delay / burst_speedup
+                    else:
+                        sleep_time = base_delay * random.uniform(*JITTER_RANGE)
+
+                    await asyncio.sleep(sleep_time)
 
         except (asyncio.CancelledError, KeyboardInterrupt):
             pass
@@ -156,10 +194,11 @@ def main():
     parser.add_argument("--rate", type=positive_rate, default=10.0, help="Target events per second (default: 10)")
     parser.add_argument("--endpoint", type=str, default=DEFAULT_API_ENDPOINT, help=f"Target endpoint (default: {DEFAULT_API_ENDPOINT})")
     parser.add_argument("--duration", type=float, default=None, help="Duration in seconds (default: infinite)")
+    parser.add_argument("--steady", action="store_true", help="Disable jitter/bursts and emit at a constant rate")
 
     args = parser.parse_args()
     try:
-        asyncio.run(run_generator(args.endpoint, args.rate, args.duration))
+        asyncio.run(run_generator(args.endpoint, args.rate, args.duration, steady=args.steady))
     except KeyboardInterrupt:
         print("\nExiting gracefully...")
 
